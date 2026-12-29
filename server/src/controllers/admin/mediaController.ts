@@ -74,6 +74,7 @@ export async function deleteMedia(req: Request, res: Response): Promise<void> {
 
   // Only remove files that live inside the configured upload directory.
   const safeName = path.basename(media.filename);
+  await prisma.mediaFile.deleteMany({ where: { filename: safeName } });
   const fullPath = path.join(config.uploadDir, safeName);
   if (fullPath.startsWith(config.uploadDir)) {
     await fs.unlink(fullPath).catch(() => undefined);

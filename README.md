@@ -189,3 +189,12 @@ Mutations require the `X-CSRF-Token` header matching the `acu_sdg_csrf` cookie (
 Production deployment (Hostinger Business Hosting + Cloudflare, DNS for `sdg.acu.edu.ng`, backup & recovery) is documented in **[DEPLOYMENT.md](./DEPLOYMENT.md)**.
 
 Quick summary: build both workspaces, run `prisma migrate deploy`, seed once, set production environment variables, start `node server/dist/index.js` (it also serves the built SPA and uploads), point Cloudflare DNS `sdg` at the host with Full (strict) SSL — without touching the main ACU website, its DNS or database.
+
+### Vercel
+
+The repository also deploys to Vercel (`vercel.json`): the client is served as static output from `client/dist`, and the Express API runs as a serverless function at `api/index.ts`.
+
+- **Database:** a hosted PostgreSQL (Neon) via `DATABASE_URL`. Apply migrations before the first deploy: `npx prisma migrate deploy --schema server/prisma/schema.prisma`.
+- **Environment variables:** `DATABASE_URL`, `SESSION_SECRET`, `PUBLIC_URL`, `CLIENT_ORIGIN`, `UPLOAD_DIR=/tmp/uploads`, `MAX_IMAGE_MB=4`, `MAX_PDF_MB=4`.
+- **Uploads:** stored in the database (`MediaFile` table, served from `/uploads/:filename`) because serverless filesystems are ephemeral. Vercel caps request bodies at 4.5 MB, so upload limits must stay below that.
+- **Seeding:** `DATABASE_URL="..." npm run db:seed -w server` (use the unpooled URL).

@@ -1,7 +1,6 @@
-import fs from "fs/promises";
-import path from "path";
 import crypto from "crypto";
 import type { MediaKind } from "@prisma/client";
+import { prisma } from "../config/prisma";
 import { config } from "../config/env";
 import { AppError, badRequest } from "./errors";
 
@@ -53,8 +52,8 @@ export function sanitizeOriginalName(name: string): string {
 
 /**
  * Validates the uploaded file by magic bytes (never trusting the client's
- * declared MIME type), enforces size limits per kind, and writes it to the
- * uploads directory with a random filename.
+ * declared MIME type), enforces size limits per kind, and stores the bytes in
+ * the database with a random filename.
  */
 export async function persistUploadedFile(
   file: Express.Multer.File,
@@ -94,10 +93,15 @@ export async function persistUploadedFile(
     );
   }
 
-  await fs.mkdir(config.uploadDir, { recursive: true });
   const filename = `${Date.now()}-${crypto.randomBytes(10).toString("hex")}.${detected.ext}`;
-  const fullPath = path.join(config.uploadDir, filename);
-  await fs.writeFile(fullPath, file.buffer, { flag: "wx" });
+  await prisma.mediaFile.create({
+    data: {
+      filename,
+      mimeType: detected.mimeType,
+      size: file.size,
+      data: new Uint8Array(file.buffer),
+    },
+  });
 
   return {
     filename,

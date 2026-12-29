@@ -35,3 +35,6 @@ server/prisma/*.db-journal
 
 # Local agent/tool config
 .commandcode/
+
+.vercel
+.env*

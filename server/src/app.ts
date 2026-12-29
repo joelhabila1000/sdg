@@ -87,18 +87,31 @@ export function createApp(): express.Express {
   // ───────────────────────── Uploads ─────────────────────────
   fs.mkdirSync(config.uploadDir, { recursive: true });
 
+  app.use("/uploads", (req, res, next) => {
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    if (req.path.toLowerCase().endsWith(".pdf")) {
+      res.setHeader(
+        "Content-Disposition",
+        `attachment; filename="${path.basename(req.path).replace(/["\\]/g, "_")}"`
+      );
+    }
+    next();
+  });
+
+  app.get("/uploads/:filename", async (req, res, next) => {
+    const filename = path.basename(String(req.params.filename));
+    const file = await prisma.mediaFile.findUnique({ where: { filename } });
+    if (!file) {
+      next();
+      return;
+    }
+    res.setHeader("Content-Type", file.mimeType);
+    res.setHeader("Cache-Control", "public, max-age=2592000, immutable");
+    res.send(Buffer.from(file.data));
+  });
+
   app.use(
     "/uploads",
-    (req, res, next) => {
-      res.setHeader("X-Content-Type-Options", "nosniff");
-      if (req.path.toLowerCase().endsWith(".pdf")) {
-        res.setHeader(
-          "Content-Disposition",
-          `attachment; filename="${path.basename(req.path).replace(/["\\]/g, "_")}"`
-        );
-      }
-      next();
-    },
     express.static(config.uploadDir, {
       index: false,
       dotfiles: "deny",
