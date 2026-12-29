@@ -100,7 +100,7 @@ export function AdminLayout() {
     <div className="flex h-full flex-col bg-brand-950 text-brand-100">
       <div className="flex items-center justify-between px-5 py-4">
         <Link to="/admin" className="flex items-center gap-2.5" onClick={() => setOpen(false)}>
-          <img src="/favicon.svg" alt="" className="h-9 w-9" />
+          <img src="/acu-logo.png" alt="" className="h-9 w-9" />
           <span className="leading-tight">
             <span className="block font-display text-base font-semibold text-white">ACU SDGs</span>
             <span className="block text-[10px] font-semibold tracking-[0.16em] text-brand-300 uppercase">

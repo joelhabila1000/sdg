@@ -77,15 +77,7 @@ export function PublicLayout() {
       <header className="sticky top-0 z-40 border-b border-stone-200/80 bg-white/95 backdrop-blur supports-[backdrop-filter]:bg-white/85">
         <div className="container-page flex h-16 items-center justify-between gap-4">
           <Link to="/" className="flex shrink-0 items-center gap-2.5" aria-label="ACU SDG Portal home">
-            <img src="/favicon.svg" alt="" className="h-9 w-9" />
-            <span className="leading-tight">
-              <span className="block font-display text-lg font-semibold tracking-tight text-brand-900">
-                ACU SDGs
-              </span>
-              <span className="block text-[10px] font-semibold tracking-[0.16em] text-stone-500 uppercase">
-                Ajayi Crowther University
-              </span>
-            </span>
+            <img src="/acu-sdg-logo.png" alt="ACU SDGs" className="h-12 w-auto" />
           </Link>
 
           <nav aria-label="Primary" className="hidden items-center gap-0.5 lg:flex">
@@ -171,7 +163,7 @@ export function PublicLayout() {
         <div className="container-page grid gap-10 py-14 md:grid-cols-2 lg:grid-cols-4">
           <div>
             <div className="flex items-center gap-2.5">
-              <img src="/favicon.svg" alt="" className="h-10 w-10" />
+              <img src="/acu-logo.png" alt="" className="h-10 w-10" />
               <span className="leading-tight">
                 <span className="block font-display text-xl font-semibold text-white">ACU SDGs</span>
                 <span className="block text-[10px] font-semibold tracking-[0.16em] text-brand-300 uppercase">

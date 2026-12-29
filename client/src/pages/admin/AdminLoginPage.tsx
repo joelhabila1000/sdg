@@ -80,7 +80,7 @@ export function AdminLoginPage() {
         />
         <div className="absolute inset-0 bg-gradient-to-br from-brand-950 via-brand-950/90 to-brand-800/70" aria-hidden="true" />
         <div className="relative flex items-center gap-3">
-          <img src="/favicon.svg" alt="" className="h-11 w-11" />
+          <img src="/acu-logo.png" alt="" className="h-11 w-11" />
           <div className="leading-tight">
             <p className="font-display text-xl font-semibold">ACU SDGs</p>
             <p className="text-[10px] font-semibold tracking-[0.16em] text-brand-300 uppercase">
