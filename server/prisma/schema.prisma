@@ -1,0 +1,485 @@
+// ACU SDG Portal — Prisma schema
+// Ajayi Crowther University Sustainable Development Goals Portal
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ─────────────────────────── Enums ───────────────────────────
+
+enum Role {
+  SUPER_ADMIN
+  ADMIN
+  EDITOR
+  SDG_COORDINATOR
+}
+
+enum ContentStatus {
+  DRAFT
+  PENDING_REVIEW
+  PUBLISHED
+  REJECTED
+  ARCHIVED
+}
+
+enum ProjectStage {
+  PLANNED
+  ONGOING
+  COMPLETED
+}
+
+enum PartnershipType {
+  GOVERNMENT
+  NGO
+  INTERNATIONAL
+  RESEARCH
+  PRIVATE_SECTOR
+  UNIVERSITY
+  OTHER
+}
+
+enum MessageStatus {
+  NEW
+  READ
+  REPLIED
+  ARCHIVED
+}
+
+enum MediaKind {
+  IMAGE
+  PDF
+  DOCUMENT
+}
+
+// ─────────────────────── Users & auth ────────────────────────
+
+model User {
+  id                  String    @id @default(cuid())
+  email               String    @unique
+  name                String
+  title               String?
+  passwordHash        String
+  role                Role      @default(EDITOR)
+  isActive            Boolean   @default(true)
+  mfaEnabled          Boolean   @default(false)
+  mfaSecret           String?
+  failedLoginAttempts Int       @default(0)
+  lockedUntil         DateTime?
+  lastLoginAt         DateTime?
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+  deletedAt           DateTime?
+
+  sessions      Session[]
+  resetTokens   PasswordResetToken[]
+  activityLogs  ActivityLog[]
+  uploads       MediaUpload[]
+  sdgAssignments UserSdg[]
+
+  createdProjects     Project[]     @relation("ProjectCreator")
+  createdPublications Publication[] @relation("PublicationCreator")
+  createdNews         NewsArticle[] @relation("NewsCreator")
+  createdEvents       Event[]       @relation("EventCreator")
+  createdGalleries    Gallery[]     @relation("GalleryCreator")
+
+  @@index([role])
+  @@index([isActive])
+}
+
+model Session {
+  id        String   @id @default(cuid())
+  tokenHash String   @unique
+  csrfToken String
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  ip        String?
+  userAgent String?
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+model PasswordResetToken {
+  id        String    @id @default(cuid())
+  tokenHash String    @unique
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+// Coordinator assignments: an SDG_COORDINATOR is scoped to specific SDGs.
+model UserSdg {
+  userId     String
+  sdgId      String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  sdg        Sdg      @relation(fields: [sdgId], references: [id], onDelete: Cascade)
+  assignedAt DateTime @default(now())
+
+  @@id([userId, sdgId])
+  @@index([sdgId])
+}
+
+// ───────────────────────── SDGs ──────────────────────────────
+
+model Sdg {
+  id                   String   @id @default(cuid())
+  number               Int      @unique
+  slug                 String   @unique
+  title                String
+  description          String   @db.Text
+  longDescription      String?  @db.Text
+  color                String
+  universityContribution String? @db.Text
+  impactStats          Json?
+  isDemo               Boolean  @default(false)
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+
+  projects       ProjectSdg[]
+  publications   PublicationSdg[]
+  news           NewsSdg[]
+  events         EventSdg[]
+  coordinators   UserSdg[]
+
+  @@index([number])
+}
+
+// ─────────────────────── Projects ────────────────────────────
+
+model Project {
+  id           String        @id @default(cuid())
+  title        String
+  slug         String        @unique
+  summary      String        @db.Text
+  description  String        @db.Text
+  imageUrl     String?
+  location     String?
+  department   String?
+  coordinator  String?
+  startDate    DateTime?
+  endDate      DateTime?
+  stage        ProjectStage  @default(PLANNED)
+  status       ContentStatus @default(DRAFT)
+  outcomes     String?       @db.Text
+  impact       String?       @db.Text
+  impactStats  Json?
+  featured     Boolean       @default(false)
+  isDemo       Boolean       @default(false)
+  reviewNote   String?
+  publishedAt  DateTime?
+  createdById  String?
+  createdBy    User?         @relation("ProjectCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+  deletedAt    DateTime?
+
+  sdgs   ProjectSdg[]
+  images ProjectImage[]
+
+  @@index([status])
+  @@index([stage])
+  @@index([featured])
+  @@index([createdAt])
+}
+
+model ProjectImage {
+  id        String   @id @default(cuid())
+  projectId String
+  project   Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  url       String
+  alt       String   @default("")
+  caption   String?
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+
+  @@index([projectId])
+}
+
+model ProjectSdg {
+  projectId String
+  sdgId     String
+  project   Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  sdg       Sdg     @relation(fields: [sdgId], references: [id], onDelete: Cascade)
+
+  @@id([projectId, sdgId])
+  @@index([sdgId])
+}
+
+// ─────────────────── Research & publications ─────────────────
+
+model Author {
+  id          String   @id @default(cuid())
+  name        String
+  affiliation String?
+  email       String?
+  createdAt   DateTime @default(now())
+
+  publications PublicationAuthor[]
+
+  @@index([name])
+}
+
+model Publication {
+  id              String        @id @default(cuid())
+  title           String
+  abstract        String        @db.Text
+  journal         String?
+  publicationDate DateTime?
+  pdfUrl          String?
+  doi             String?
+  featured        Boolean       @default(false)
+  status          ContentStatus @default(DRAFT)
+  isDemo          Boolean       @default(false)
+  reviewNote      String?
+  publishedAt     DateTime?
+  createdById     String?
+  createdBy       User?         @relation("PublicationCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+  deletedAt       DateTime?
+
+  authors PublicationAuthor[]
+  sdgs    PublicationSdg[]
+
+  @@index([status])
+  @@index([featured])
+  @@index([publicationDate])
+}
+
+model PublicationAuthor {
+  publicationId String
+  authorId      String
+  order         Int      @default(0)
+  publication   Publication @relation(fields: [publicationId], references: [id], onDelete: Cascade)
+  author        Author      @relation(fields: [authorId], references: [id], onDelete: Cascade)
+
+  @@id([publicationId, authorId])
+  @@index([authorId])
+}
+
+model PublicationSdg {
+  publicationId String
+  sdgId         String
+  publication   Publication @relation(fields: [publicationId], references: [id], onDelete: Cascade)
+  sdg           Sdg         @relation(fields: [sdgId], references: [id], onDelete: Cascade)
+
+  @@id([publicationId, sdgId])
+  @@index([sdgId])
+}
+
+// ───────────────────── News & events ─────────────────────────
+
+model NewsArticle {
+  id          String        @id @default(cuid())
+  title       String
+  slug        String        @unique
+  excerpt     String        @db.Text
+  content     String        @db.Text
+  imageUrl    String?
+  category    String?
+  featured    Boolean       @default(false)
+  status      ContentStatus @default(DRAFT)
+  isDemo      Boolean       @default(false)
+  reviewNote  String?
+  publishedAt DateTime?
+  createdById String?
+  createdBy   User?         @relation("NewsCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+  deletedAt   DateTime?
+
+  sdgs NewsSdg[]
+
+  @@index([status])
+  @@index([publishedAt])
+  @@index([featured])
+}
+
+model NewsSdg {
+  newsId String
+  sdgId  String
+  news   NewsArticle @relation(fields: [newsId], references: [id], onDelete: Cascade)
+  sdg    Sdg         @relation(fields: [sdgId], references: [id], onDelete: Cascade)
+
+  @@id([newsId, sdgId])
+  @@index([sdgId])
+}
+
+model Event {
+  id          String        @id @default(cuid())
+  title       String
+  slug        String        @unique
+  description String        @db.Text
+  location    String?
+  startDate   DateTime
+  endDate     DateTime?
+  imageUrl    String?
+  category    String?
+  status      ContentStatus @default(DRAFT)
+  isDemo      Boolean       @default(false)
+  reviewNote  String?
+  publishedAt DateTime?
+  createdById String?
+  createdBy   User?         @relation("EventCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+  deletedAt   DateTime?
+
+  sdgs EventSdg[]
+
+  @@index([status])
+  @@index([startDate])
+}
+
+model EventSdg {
+  eventId String
+  sdgId   String
+  event   Event @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  sdg     Sdg   @relation(fields: [sdgId], references: [id], onDelete: Cascade)
+
+  @@id([eventId, sdgId])
+  @@index([sdgId])
+}
+
+// ─────────────────────── Partnerships ────────────────────────
+
+model Partnership {
+  id          String          @id @default(cuid())
+  name        String
+  type        PartnershipType @default(OTHER)
+  description String          @db.Text
+  logoUrl     String?
+  website     String?
+  country     String?
+  sortOrder   Int             @default(0)
+  status      ContentStatus   @default(DRAFT)
+  isDemo      Boolean         @default(false)
+  reviewNote  String?
+  publishedAt DateTime?
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+  deletedAt   DateTime?
+
+  @@index([type])
+  @@index([status])
+}
+
+// ───────────────────────── Galleries ─────────────────────────
+
+model Gallery {
+  id          String        @id @default(cuid())
+  title       String
+  slug        String        @unique
+  description String?       @db.Text
+  status      ContentStatus @default(DRAFT)
+  isDemo      Boolean       @default(false)
+  reviewNote  String?
+  publishedAt DateTime?
+  createdById String?
+  createdBy   User?         @relation("GalleryCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+  deletedAt   DateTime?
+
+  images GalleryImage[]
+
+  @@index([status])
+}
+
+model GalleryImage {
+  id        String   @id @default(cuid())
+  galleryId String
+  gallery   Gallery  @relation(fields: [galleryId], references: [id], onDelete: Cascade)
+  url       String
+  alt       String   @default("")
+  caption   String?
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+
+  @@index([galleryId])
+}
+
+// ─────────────────────── Interactions ────────────────────────
+
+model ContactMessage {
+  id        String        @id @default(cuid())
+  name      String
+  email     String
+  phone     String?
+  subject   String
+  message   String        @db.Text
+  status    MessageStatus @default(NEW)
+  adminNote String?
+  ip        String?
+  createdAt DateTime      @default(now())
+  updatedAt DateTime      @updatedAt
+
+  @@index([status])
+  @@index([createdAt])
+}
+
+model NewsletterSubscriber {
+  id             String    @id @default(cuid())
+  email          String    @unique
+  name           String?
+  isActive       Boolean   @default(true)
+  subscribedAt   DateTime  @default(now())
+  unsubscribedAt DateTime?
+  ip             String?
+
+  @@index([isActive])
+}
+
+// ─────────────────────── System tables ───────────────────────
+
+model MediaUpload {
+  id           String    @id @default(cuid())
+  filename     String
+  originalName String
+  url          String
+  mimeType     String
+  size         Int
+  kind         MediaKind @default(IMAGE)
+  uploadedById String?
+  uploadedBy   User?     @relation(fields: [uploadedById], references: [id], onDelete: SetNull)
+  createdAt    DateTime  @default(now())
+
+  @@index([kind])
+  @@index([createdAt])
+}
+
+model ActivityLog {
+  id         String   @id @default(cuid())
+  userId     String?
+  user       User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  actorEmail String?
+  action     String
+  entity     String
+  entityId   String?
+  details    Json?
+  ip         String?
+  userAgent  String?
+  createdAt  DateTime @default(now())
+
+  @@index([userId])
+  @@index([entity])
+  @@index([createdAt])
+}
+
+model SiteSetting {
+  key       String   @id
+  value     Json
+  updatedAt DateTime @updatedAt
+}

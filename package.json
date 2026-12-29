@@ -1,0 +1,36 @@
+{
+  "name": "acu-sdg-portal",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Ajayi Crowther University Sustainable Development Goals Portal",
+  "workspaces": [
+    "client",
+    "server"
+  ],
+  "scripts": {
+    "dev": "concurrently -n server,client -c green,cyan \"npm run dev -w server\" \"npm run dev -w client\"",
+    "dev:server": "npm run dev -w server",
+    "dev:client": "npm run dev -w client",
+    "db:start": "npm run db:start -w server",
+    "db:stop": "npm run db:stop -w server",
+    "db:migrate": "npm run db:migrate -w server",
+    "db:seed": "npm run db:seed -w server",
+    "build": "npm run build -w server && npm run build -w client",
+    "start": "npm run start -w server",
+    "typecheck": "npm run typecheck -w server && npm run typecheck -w client"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "allowScripts": {
+    "@prisma/client@6.19.3": true,
+    "@prisma/engines@6.19.3": true,
+    "prisma@6.19.3": true,
+    "argon2@0.45.3": true,
+    "esbuild@0.28.2": true,
+    "@embedded-postgres/windows-x64@19.0.0-beta.20": true
+  }
+}
