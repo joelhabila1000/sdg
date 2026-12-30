@@ -6,8 +6,8 @@ node_modules/
 .env.local
 .env.*.local
 
-# Build output
-dist/
+# Build output (server/dist and client/dist are committed so the Hostinger
+# deployment always ships the built entry and SPA, even if no build runs)
 build/
 
 # Old embedded PostgreSQL dev database (unused after the MySQL switch)
