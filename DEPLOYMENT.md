@@ -80,7 +80,7 @@ Notes:
 - `UPLOAD_DIR` can be left unset. Uploaded files are stored in MySQL (`MediaFile.data` as `LONGBLOB`) and served from `/uploads/:filename`, so no persistent filesystem is needed.
 - Never commit real secrets. The app reads them from the process environment (and `.env` if present, which it won't be on Hostinger).
 
-5. Click **Deploy**. Hostinger installs dependencies and runs `npm run build` (build limit: 15 minutes; the first build also downloads Prisma engines). If the app fails to boot, open **Runtime logs** in hPanel — the most common cause is a missing environment variable.
+5. Click **Deploy**. Hostinger installs dependencies and runs `npm run build` (build limit: 15 minutes; the first build also downloads Prisma engines). The root `postinstall` script (`scripts/postinstall.js`) runs the server + client build during dependency installation whenever the build output is missing, so `server/dist/index.js` is produced even if the Build script is set to **None**; build tooling (`typescript`, `vite`, `prisma`, `@types/*`) is in `dependencies` so it installs with `NODE_ENV=production`. If the app fails to boot, open **Runtime logs** in hPanel — the most common cause is a missing environment variable.
 
 ---
 
