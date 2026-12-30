@@ -35,7 +35,7 @@ The included migration creates every table with `utf8mb4_unicode_ci`, which is w
 | --- | --- |
 | Application type | **Express.js** (or Other if Express isn't auto-detected) |
 | Root directory | `/` (repository root; monorepo workspaces are detected via `package-lock.json`) |
-| Node version | **22** (LTS; 20 also works — the root `package.json` requires `>=20`) |
+| Node version | **22** (required — `helmet@9` and the root `engines` field require Node `>=22`; Node 20 crashes at startup) |
 | Package manager | **npm** |
 | Build script | **`build`** (runs `prisma generate && tsc` for the server, then the Vite build for the client) |
 | Output directory | *(leave blank — Express deploys the whole root directory)* |
