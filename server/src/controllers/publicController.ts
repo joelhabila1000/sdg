@@ -243,10 +243,10 @@ export async function listProjects(req: Request, res: Response): Promise<void> {
   if (featured !== undefined) where.featured = featured;
   if (search) {
     where.OR = [
-      { title: { contains: search, mode: "insensitive" } },
-      { summary: { contains: search, mode: "insensitive" } },
-      { description: { contains: search, mode: "insensitive" } },
-      { department: { contains: search, mode: "insensitive" } },
+      { title: { contains: search } },
+      { summary: { contains: search } },
+      { description: { contains: search } },
+      { department: { contains: search } },
     ];
   }
 
@@ -296,11 +296,11 @@ export async function listPublications(req: Request, res: Response): Promise<voi
   if (featured !== undefined) where.featured = featured;
   if (search) {
     where.OR = [
-      { title: { contains: search, mode: "insensitive" } },
-      { abstract: { contains: search, mode: "insensitive" } },
-      { journal: { contains: search, mode: "insensitive" } },
-      { doi: { contains: search, mode: "insensitive" } },
-      { authors: { some: { author: { name: { contains: search, mode: "insensitive" } } } } },
+      { title: { contains: search } },
+      { abstract: { contains: search } },
+      { journal: { contains: search } },
+      { doi: { contains: search } },
+      { authors: { some: { author: { name: { contains: search } } } } },
     ];
   }
 
@@ -352,9 +352,9 @@ export async function listNews(req: Request, res: Response): Promise<void> {
   if (featured !== undefined) where.featured = featured;
   if (search) {
     where.OR = [
-      { title: { contains: search, mode: "insensitive" } },
-      { excerpt: { contains: search, mode: "insensitive" } },
-      { content: { contains: search, mode: "insensitive" } },
+      { title: { contains: search } },
+      { excerpt: { contains: search } },
+      { content: { contains: search } },
     ];
   }
 
@@ -406,9 +406,9 @@ export async function listEvents(req: Request, res: Response): Promise<void> {
   if (when === "past") where.startDate = { lt: now };
   if (search) {
     where.OR = [
-      { title: { contains: search, mode: "insensitive" } },
-      { description: { contains: search, mode: "insensitive" } },
-      { location: { contains: search, mode: "insensitive" } },
+      { title: { contains: search } },
+      { description: { contains: search } },
+      { location: { contains: search } },
     ];
   }
 
@@ -492,14 +492,13 @@ export async function globalSearch(req: Request, res: Response): Promise<void> {
     return;
   }
 
-  const mode = "insensitive" as const;
   const [projects, publications, news, events] = await Promise.all([
     prisma.project.findMany({
       where: {
         ...PUBLISHED,
         OR: [
-          { title: { contains: term, mode } },
-          { summary: { contains: term, mode } },
+          { title: { contains: term } },
+          { summary: { contains: term } },
         ],
       },
       include: projectInclude,
@@ -509,8 +508,8 @@ export async function globalSearch(req: Request, res: Response): Promise<void> {
       where: {
         ...PUBLISHED,
         OR: [
-          { title: { contains: term, mode } },
-          { abstract: { contains: term, mode } },
+          { title: { contains: term } },
+          { abstract: { contains: term } },
         ],
       },
       include: publicationInclude,
@@ -520,8 +519,8 @@ export async function globalSearch(req: Request, res: Response): Promise<void> {
       where: {
         ...PUBLISHED,
         OR: [
-          { title: { contains: term, mode } },
-          { excerpt: { contains: term, mode } },
+          { title: { contains: term } },
+          { excerpt: { contains: term } },
         ],
       },
       include: newsInclude,
@@ -531,8 +530,8 @@ export async function globalSearch(req: Request, res: Response): Promise<void> {
       where: {
         ...PUBLISHED,
         OR: [
-          { title: { contains: term, mode } },
-          { description: { contains: term, mode } },
+          { title: { contains: term } },
+          { description: { contains: term } },
         ],
       },
       include: eventInclude,

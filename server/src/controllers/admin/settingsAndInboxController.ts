@@ -22,12 +22,11 @@ export async function listMessages(req: Request, res: Response): Promise<void> {
   }
   const search = qs(query.search);
   if (search) {
-    const mode = "insensitive" as const;
     where.OR = [
-      { name: { contains: search, mode } },
-      { email: { contains: search, mode } },
-      { subject: { contains: search, mode } },
-      { message: { contains: search, mode } },
+      { name: { contains: search } },
+      { email: { contains: search } },
+      { subject: { contains: search } },
+      { message: { contains: search } },
     ];
   }
 
@@ -93,10 +92,9 @@ export async function listSubscribers(req: Request, res: Response): Promise<void
   if (active === "false") where.isActive = false;
   const search = qs(query.search);
   if (search) {
-    const mode = "insensitive" as const;
     where.OR = [
-      { email: { contains: search, mode } },
-      { name: { contains: search, mode } },
+      { email: { contains: search } },
+      { name: { contains: search } },
     ];
   }
 

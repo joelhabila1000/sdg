@@ -7,7 +7,7 @@ generator client {
 }
 
 datasource db {
-  provider = "postgresql"
+  provider = "mysql"
   url      = env("DATABASE_URL")
 }
 
@@ -139,10 +139,10 @@ model Sdg {
   number               Int      @unique
   slug                 String   @unique
   title                String
-  description          String   @db.Text
-  longDescription      String?  @db.Text
+  description          String   @db.LongText
+  longDescription      String?  @db.LongText
   color                String
-  universityContribution String? @db.Text
+  universityContribution String? @db.LongText
   impactStats          Json?
   isDemo               Boolean  @default(false)
   createdAt            DateTime @default(now())
@@ -163,8 +163,8 @@ model Project {
   id           String        @id @default(cuid())
   title        String
   slug         String        @unique
-  summary      String        @db.Text
-  description  String        @db.Text
+  summary      String        @db.LongText
+  description  String        @db.LongText
   imageUrl     String?
   location     String?
   department   String?
@@ -173,8 +173,8 @@ model Project {
   endDate      DateTime?
   stage        ProjectStage  @default(PLANNED)
   status       ContentStatus @default(DRAFT)
-  outcomes     String?       @db.Text
-  impact       String?       @db.Text
+  outcomes     String?       @db.LongText
+  impact       String?       @db.LongText
   impactStats  Json?
   featured     Boolean       @default(false)
   isDemo       Boolean       @default(false)
@@ -235,7 +235,7 @@ model Author {
 model Publication {
   id              String        @id @default(cuid())
   title           String
-  abstract        String        @db.Text
+  abstract        String        @db.LongText
   journal         String?
   publicationDate DateTime?
   pdfUrl          String?
@@ -286,8 +286,8 @@ model NewsArticle {
   id          String        @id @default(cuid())
   title       String
   slug        String        @unique
-  excerpt     String        @db.Text
-  content     String        @db.Text
+  excerpt     String        @db.LongText
+  content     String        @db.LongText
   imageUrl    String?
   category    String?
   featured    Boolean       @default(false)
@@ -322,7 +322,7 @@ model Event {
   id          String        @id @default(cuid())
   title       String
   slug        String        @unique
-  description String        @db.Text
+  description String        @db.LongText
   location    String?
   startDate   DateTime
   endDate     DateTime?
@@ -360,7 +360,7 @@ model Partnership {
   id          String          @id @default(cuid())
   name        String
   type        PartnershipType @default(OTHER)
-  description String          @db.Text
+  description String          @db.LongText
   logoUrl     String?
   website     String?
   country     String?
@@ -383,7 +383,7 @@ model Gallery {
   id          String        @id @default(cuid())
   title       String
   slug        String        @unique
-  description String?       @db.Text
+  description String?       @db.LongText
   status      ContentStatus @default(DRAFT)
   isDemo      Boolean       @default(false)
   reviewNote  String?
@@ -420,7 +420,7 @@ model ContactMessage {
   email     String
   phone     String?
   subject   String
-  message   String        @db.Text
+  message   String        @db.LongText
   status    MessageStatus @default(NEW)
   adminNote String?
   ip        String?
@@ -465,7 +465,7 @@ model MediaFile {
   filename  String   @id
   mimeType  String
   size      Int
-  data      Bytes
+  data      Bytes    @db.LongBlob
   createdAt DateTime @default(now())
 }
 

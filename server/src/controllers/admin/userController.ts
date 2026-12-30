@@ -50,10 +50,9 @@ export async function listUsers(req: Request, res: Response): Promise<void> {
   }
   const search = qs(query.search);
   if (search) {
-    const mode = "insensitive" as const;
     where.OR = [
-      { name: { contains: search, mode } },
-      { email: { contains: search, mode } },
+      { name: { contains: search } },
+      { email: { contains: search } },
     ];
   }
 

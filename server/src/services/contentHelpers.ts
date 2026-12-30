@@ -88,10 +88,9 @@ export function parseStatusFilter(value: string | undefined): ContentStatus | un
 }
 
 export function searchOr<T>(term: string, fields: string[]): T[] {
-  const mode = "insensitive" as const;
   return fields.map((field) => {
     const parts = field.split(".");
-    const leaf: Record<string, unknown> = { contains: term, mode };
+    const leaf: Record<string, unknown> = { contains: term };
     let nested: Record<string, unknown> = leaf;
     for (let i = parts.length - 1; i >= 0; i--) {
       nested = { [parts[i]]: nested };

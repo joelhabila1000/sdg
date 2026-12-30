@@ -2,7 +2,7 @@
 
 Official Sustainable Development Goals portal for **Ajayi Crowther University (ACU), Oyo State, Nigeria** — target domain: **https://sdg.acu.edu.ng**.
 
-A production-oriented full-stack application: a public-facing SDG website and a secure role-based content management dashboard backed by a real PostgreSQL database.
+A production-oriented full-stack application: a public-facing SDG website and a secure role-based content management dashboard backed by a real MySQL database.
 
 > **Demonstration content notice**
 > All seeded projects, publications, news, events, partnerships, galleries, statistics and SDG contributions are **demonstration content** flagged with `isDemo: true` and visibly labelled *"Sample content"* on the website. They do **not** represent verified university achievements, partnerships or research. Only the 17 UN SDG names, colours and goal statements are authoritative reference data. The SDG Office must replace demonstration entries with verified information before launch.
@@ -46,9 +46,9 @@ All authorization is enforced on the backend — frontend route guards are only 
 
 - **Frontend:** React 19, Vite 8, TypeScript, Tailwind CSS 4, React Router 7, Lucide icons, Framer Motion.
 - **Backend:** Node.js, Express 5, TypeScript, REST API, Zod validation.
-- **Database:** PostgreSQL with Prisma ORM (migrations + seed script).
+- **Database:** MySQL with Prisma ORM (migrations + seed script).
 - **Security:** Argon2id password hashing, HTTP-only/Secure/SameSite session cookies, CSRF double-submit protection, TOTP MFA, account lockout, rate limiting, Helmet security headers + CSP, RBAC on every protected endpoint, upload type/size validation, audit logging, soft deletion for important content.
-- **Local dev database:** real PostgreSQL binaries via `embedded-postgres` (no system install needed). Production uses standard PostgreSQL (e.g. Hostinger).
+- **Database hosting:** Hostinger MySQL (production). For local development point `DATABASE_URL` at any MySQL server — a local MySQL/Docker instance, or the Hostinger database with your IP allowed under External connections.
 
 ---
 
@@ -73,7 +73,7 @@ acu-sdg-portal/  (repository root)
 │   │   ├── schema.prisma
 │   │   ├── migrations/
 │   │   └── seed.ts
-│   ├── scripts/                # embedded postgres start/stop, sample PDF generator
+│   ├── scripts/                # sample PDF generator
 │   ├── storage/uploads/        # uploaded media (gitignored)
 │   └── src/
 │       ├── config/
@@ -100,22 +100,18 @@ acu-sdg-portal/  (repository root)
 npm install --include=dev
 
 # 2. Configure the server environment
-cp .env.example server/.env      # then edit secrets as needed
+cp .env.example server/.env      # then point DATABASE_URL at a MySQL database and edit secrets
 
-# 3. Start the local PostgreSQL database (embedded real PostgreSQL on port 5432)
-npm run db:start                 # keep this running in a separate terminal
-
-# 4. Apply migrations and seed the database
+# 3. Apply migrations and seed the database
 npm run db:migrate               # prisma migrate dev
 npm run db:seed
 
-# 5. Run the API (http://localhost:4000) and the Vite dev server (http://localhost:5173)
+# 4. Run the API (http://localhost:4000) and the Vite dev server (http://localhost:5173)
 npm run dev
 ```
 
 - Vite proxies `/api`, `/uploads`, `/robots.txt` and `/sitemap.xml` to the API so cookies/CSRF work same-origin.
-- To use your own PostgreSQL instead of the embedded one, set `DATABASE_URL` in `server/.env` and skip `npm run db:start`.
-- Stop the embedded database with `npm run db:stop` or `Ctrl+C` in its terminal.
+- No database server is bundled with the repo: set `DATABASE_URL` in `server/.env` to a MySQL instance (local MySQL/Docker, or Hostinger MySQL with your IP allowed under **Databases → External connections**).
 - On Windows you can run `npm run dev -w client` / `npm run dev -w server` separately if preferred.
 
 ### Seeded demonstration accounts
@@ -139,8 +135,8 @@ Sign in at `/admin` (or `/admin/login`).
 | `npm run build` | Build server (tsc → `server/dist`) and client (Vite → `client/dist`) |
 | `npm run start` | Start production API server (serves API + built SPA + uploads) |
 | `npm run typecheck` | Type-check both workspaces |
-| `npm run db:start` / `npm run db:stop` | Start/stop embedded local PostgreSQL |
 | `npm run db:migrate` | Create/apply Prisma migrations (dev) |
+| `npm run db:deploy` | Apply pending Prisma migrations (production) |
 | `npm run db:seed` | Seed 17 SDGs, demo content, settings and demo accounts (idempotent) |
 
 ---
@@ -186,15 +182,6 @@ Mutations require the `X-CSRF-Token` header matching the `acu_sdg_csrf` cookie (
 
 ## 7. Deployment
 
-Production deployment (Hostinger Business Hosting + Cloudflare, DNS for `sdg.acu.edu.ng`, backup & recovery) is documented in **[DEPLOYMENT.md](./DEPLOYMENT.md)**.
+Production deployment to **Hostinger** (Node.js Web App + Hostinger MySQL, GitHub auto-deploy) is documented in **[DEPLOYMENT.md](./DEPLOYMENT.md)**.
 
-Quick summary: build both workspaces, run `prisma migrate deploy`, seed once, set production environment variables, start `node server/dist/index.js` (it also serves the built SPA and uploads), point Cloudflare DNS `sdg` at the host with Full (strict) SSL — without touching the main ACU website, its DNS or database.
-
-### Vercel
-
-The repository also deploys to Vercel (`vercel.json`): the client is served as static output from `client/dist`, and the Express API runs as a serverless function at `api/index.ts`.
-
-- **Database:** a hosted PostgreSQL (Neon) via `DATABASE_URL`. Apply migrations before the first deploy: `npx prisma migrate deploy --schema server/prisma/schema.prisma`.
-- **Environment variables:** `DATABASE_URL`, `SESSION_SECRET`, `PUBLIC_URL`, `CLIENT_ORIGIN`, `UPLOAD_DIR=/tmp/uploads`, `MAX_IMAGE_MB=4`, `MAX_PDF_MB=4`.
-- **Uploads:** stored in the database (`MediaFile` table, served from `/uploads/:filename`) because serverless filesystems are ephemeral. Vercel caps request bodies at 4.5 MB, so upload limits must stay below that.
-- **Seeding:** `DATABASE_URL="..." npm run db:seed -w server` (use the unpooled URL).
+Quick summary: connect the GitHub repo in hPanel → **Add website → I have a site → Deploy from Git**, build with the root `build` script and entry file `server/dist/index.js`, add the production environment variables (`DATABASE_URL` = Hostinger MySQL `mysql://…@127.0.0.1:3306/…`), run `prisma migrate deploy` + seed once against the Hostinger database, and attach `sdg.acu.edu.ng`. The Express server serves the API, `/uploads`, robots/sitemap and the built React SPA on one origin.

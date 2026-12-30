@@ -1,69 +1,67 @@
 # Deployment Guide — sdg.acu.edu.ng
 
-Target platform: **Hostinger Business Hosting** (Node.js application + PostgreSQL) behind **Cloudflare** DNS/WAF.
+Target platform: **Hostinger Web/Cloud Hosting** — deployed as a **Node.js Web App** from GitHub — with **Hostinger MySQL** as the database, behind Hostinger's SSL (optionally fronted by Cloudflare DNS/WAF).
 
 > **Important independence rule:** only create/manage the **`sdg.acu.edu.ng`** subdomain. Do **not** modify the main `acu.edu.ng` website, its DNS records or its database.
 
----
-
-## 0. Confirm Hostinger capabilities first
-
-Before deploying, verify in **hPanel** that your plan provides:
-
-1. **Node.js application support** (Node 20+ recommended) in hPanel → Website → Advanced → Node.js.
-2. **PostgreSQL databases** in hPanel → Databases → PostgreSQL (note host, port, database name, user and password).
-
-Business Hosting plans vary by region/promotion. If Node.js application hosting or PostgreSQL is **not** available on your plan, deploy the same repository on a Hostinger VPS or another Node-capable host — the application itself has no Hostinger-specific dependencies. Do not deploy secrets or the database into the main ACU website's space.
+How the app runs on Hostinger: the Express server (`server/dist/index.js`) serves the REST API under `/api`, uploaded media under `/uploads`, `robots.txt`/`sitemap.xml`, and the built React SPA from `client/dist` — all on one origin. Hostinger installs dependencies, runs the root `build` script (which runs `prisma generate` and builds server + client), and starts the entry file, keeping it running (with automatic restart on crash).
 
 ---
 
-## 1. Cloudflare DNS & edge configuration
+## 1. Create the MySQL database (hPanel)
 
-Do this in the Cloudflare zone for `acu.edu.ng`, adding **only** records for the `sdg` subdomain:
+1. In hPanel open your website → **Databases** → **Add database** → **Hostinger MySQL** → **Create a new database**.
+2. Enter a database name and username (e.g. `sdg_base`, `sdg_user`) and let hPanel generate the password. **Copy the password — it is shown only once.**
+3. On the database page, copy the connection details:
+   - **Host:** `127.0.0.1` (use `127.0.0.1`, **not** `localhost` — Node resolves `localhost` to IPv6 `::1`, which the DB user is not granted)
+   - **Port:** `3306`
+   - **Database / Username / Password:** as created
+   - Node.js `DATABASE_URL` format: `mysql://USER:PASSWORD@127.0.0.1:3306/DATABASE`
+4. Add this database to your Node.js app (or paste `DATABASE_URL` into the app's environment variables in step 3). The `DATABASE_URL` on the app must use `127.0.0.1`.
 
-| Type | Name | Content | Proxy |
-| --- | --- | --- | --- |
-| A (or CNAME) | `sdg` | Hostinger server IP (or Hostinger-provided target) | Proxied (orange cloud) |
+> URL-encode special characters in the password (e.g. `@` → `%40`). If hPanel offers **Add to app**, it writes `DATABASE_URL` for you and redeploys.
 
-Edge settings (zone-level or via rules scoped to `sdg.acu.edu.ng`):
-- **SSL/TLS mode:** Full (strict). Install a valid certificate on Hostinger (Let's Encrypt / AutoSSL) so the origin also speaks HTTPS.
-- **Always Use HTTPS:** On (redirects http → https).
-- **Automatic HTTPS Rewrites:** On.
-- **HSTS:** enable after verifying HTTPS works (the app also sends HSTS in production).
-- **WAF:** enable Cloudflare Managed Rules; add a rate-limiting rule for `POST /api/auth/login` (e.g. 10 requests / minute per IP) as an extra layer in front of the app's own limiter.
-- **Bot Fight Mode / Bot Management:** optional; the contact and newsletter forms include a honeypot.
-- **Cache rules:** cache only static assets (`/assets/*`, `/media/*`). **Bypass cache** for `/api/*`, `/admin/*`, `/uploads/*` (uploads may be cached by the app's own headers) and HTML. The app already sets immutable caching for hashed `/assets/*` and 7-day caching for `/media/*`.
-- Do not enable "Under Attack" mode unless needed; rate limiting is already applied in-app.
-
-Keep the main `acu.edu.ng` DNS records untouched.
+The included migration creates every table with `utf8mb4_unicode_ci`, which is what keeps the site search case-insensitive (the previous PostgreSQL-only `mode: "insensitive"` filters were removed for MySQL).
 
 ---
 
-## 2. Production environment variables
+## 2. Deploy the app from GitHub (hPanel)
 
-Create `server/.env` on the server (or set the same keys in Hostinger's Node.js environment panel). **Never commit real secrets.**
+1. Push this repository to GitHub (`main` branch) — the repo is already connected to `github.com/joelhabila1000/sdg`.
+2. In Hostinger hPanel: **Websites → Add website → I have a site → Deploy from Git**, select the repository and the `main` branch.
+3. On the deploy settings screen set:
+
+| Setting | Value |
+| --- | --- |
+| Application type | **Express.js** (or Other if Express isn't auto-detected) |
+| Root directory | `/` (repository root; monorepo workspaces are detected via `package-lock.json`) |
+| Node version | **22** (LTS; 20 also works — the root `package.json` requires `>=20`) |
+| Package manager | **npm** |
+| Build script | **`build`** (runs `prisma generate && tsc` for the server, then the Vite build for the client) |
+| Output directory | *(leave blank — Express deploys the whole root directory)* |
+| Entry file | **`server/dist/index.js`** |
+
+4. Add the environment variables in the same screen (or afterwards under **Deployments → Environment variables**):
 
 ```dotenv
 NODE_ENV=production
-PORT=4000
 PUBLIC_URL=https://sdg.acu.edu.ng
 CLIENT_ORIGIN=https://sdg.acu.edu.ng
 
-# PostgreSQL connection supplied by Hostinger (replace with real values)
-DATABASE_URL=postgresql://USER:PASSWORD@HOST:PORT/DATABASE?schema=public
+# From hPanel → Databases → your database. Must use 127.0.0.1, not localhost.
+DATABASE_URL=mysql://USER:PASSWORD@127.0.0.1:3306/DATABASE
 
-# Generate a long random secret: node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"
+# Generate with: node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"
 SESSION_SECRET=<64+ random characters>
 SESSION_COOKIE_NAME=acu_sdg_session
 SESSION_TTL_HOURS=12
 CSRF_COOKIE_NAME=acu_sdg_csrf
 
-# Persistent uploads directory (must be writable; ideally outside the deploy directory so redeploys don't erase files)
-UPLOAD_DIR=/home/<hostinger-user>/acu-sdg-storage/uploads
+# Optional overrides (defaults are fine; uploads are stored in MySQL)
 MAX_IMAGE_MB=5
 MAX_PDF_MB=15
 
-# Only needed the first time you run the seed script
+# Only needed while running the seed script
 SEED_SUPER_ADMIN_EMAIL=admin@acu.edu.ng
 SEED_SUPER_ADMIN_PASSWORD=<strong password>
 SEED_ADMIN_EMAIL=administrator@acu.edu.ng
@@ -77,139 +75,112 @@ GA_MEASUREMENT_ID=
 ```
 
 Notes:
+- **Do not set `PORT`.** Hostinger assigns the port at runtime and passes it as `process.env.PORT`; the server already binds to it (`server/src/config/env.ts`).
 - In production the session cookie is `Secure` + `SameSite=Lax` + `HttpOnly`; HTTPS must be active.
-- `PUBLIC_URL` is used in `robots.txt`/sitemap fallbacks; the canonical site URL can also be edited in **Admin → Site settings → SEO**.
-- Google Analytics can be configured in **Admin → Site settings → Analytics** (no code change; CSP already allows GA4).
+- `UPLOAD_DIR` can be left unset. Uploaded files are stored in MySQL (`MediaFile.data` as `LONGBLOB`) and served from `/uploads/:filename`, so no persistent filesystem is needed.
+- Never commit real secrets. The app reads them from the process environment (and `.env` if present, which it won't be on Hostinger).
+
+5. Click **Deploy**. Hostinger installs dependencies and runs `npm run build` (build limit: 15 minutes; the first build also downloads Prisma engines). If the app fails to boot, open **Runtime logs** in hPanel — the most common cause is a missing environment variable.
 
 ---
 
-## 3. Database setup
+## 3. Create the schema and seed once
 
-1. In Hostinger hPanel, create a PostgreSQL database and user; copy the connection details into `DATABASE_URL`.
-2. From the project root on the server (or locally against the remote `DATABASE_URL` if reachable over TLS):
+The MySQL database starts empty. Apply the migration and seed it. The easiest route is from your computer against the Hostinger database over a temporary remote connection:
+
+1. In hPanel open the database → **External connections** → **Allow IP** → enter your current public IP (or **Any IP address** temporarily).
+2. Note the **Hostname** shown there (e.g. `srv123.hstgr.io`) — remote clients use port `3306`.
+3. From the project root, run the migration and seed against the remote database:
 
 ```bash
+export DATABASE_URL="mysql://USER:PASSWORD@srv123.hstgr.io:3306/DATABASE"
+# PowerShell: $env:DATABASE_URL="mysql://USER:PASSWORD@srv123.hstgr.io:3306/DATABASE"
+
 npm ci --include=dev
-npx prisma migrate deploy --schema server/prisma/schema.prisma
+npm run db:deploy      # npx prisma migrate deploy (applies server/prisma/migrations)
+npm run db:seed        # creates the 17 SDGs, settings, demo accounts, demo content
 ```
 
-3. Seed once (creates the 17 SDGs, site settings, demo accounts and clearly-flagged demonstration content):
+Run `db:seed` from the project root so `dotenv` picks up `SEED_*` values from `server/.env`; real values can also be passed as environment variables for the command.
 
-```bash
-npm run db:seed -w server
-```
+4. Remove the allowed IP under **External connections** when done.
 
-4. Immediately sign in at `/admin`, change all demo passwords (or delete/replace the demo accounts via **Users**), enable MFA for administrators, and update official contact details in **Site settings → Contact**.
+Alternative (SSH, if your plan provides SSH access): connect to the hosting account, `cd` into the deployed app directory, and run the same two commands with the internal URL `mysql://USER:PASSWORD@127.0.0.1:3306/DATABASE`.
 
-> Demonstration content policy: seeded projects, publications, news, events, partnerships, galleries and statistics are marked `isDemo: true` and show a “Sample content” badge. Verify and replace them with official university information (uncheck “Mark as demonstration content” when verified).
+Immediately after seeding, sign in at `/admin` (default password `ChangeMe!2026`), change all demo passwords or replace the demo accounts, and enable TOTP MFA for administrators.
+
+> The migration is a fresh MySQL schema. If you have real content in an old PostgreSQL database that must be preserved, export it as SQL/CSV and import into MySQL before seeding (the two products' dumps are not interchangeable); otherwise the seed repopulates the demonstration content.
 
 ---
 
-## 4. Build and run
+## 4. Domain, HTTPS and Cloudflare
 
-```bash
-# Install (dev dependencies are needed for the build step)
-npm ci --include=dev
+- In hPanel → **Domains** (or when creating the Web App) attach **`sdg.acu.edu.ng`** and enable the free SSL certificate (AutoSSL / Let's Encrypt). Hostinger serves the app over HTTPS.
+- If `acu.edu.ng` is managed in Cloudflare, add only this record and leave everything else untouched:
 
-# Build server (TypeScript → server/dist) and client (Vite → client/dist)
-npm run build
+| Type | Name | Content | Proxy |
+| --- | --- | --- | --- |
+| CNAME | `sdg` | Hostinger target provided for the domain | Proxied (optional, orange cloud) |
 
-# Start the production server (serves API + SPA + /uploads on one origin)
-npm run start          # or: node server/dist/index.js
-```
-
-Hostinger Node.js application settings (hPanel → Node.js):
-- **Application root:** the repository root (where root `package.json` lives)
-- **Startup file / command:** `server/dist/index.js` or `npm run start`
-- **Node version:** 20 or newer
-- **Environment:** production variables from section 2
-- **Port:** the port Hostinger expects the app to listen on (set `PORT` accordingly; Cloudflare proxies to the host's HTTPS endpoint)
-
-The Express server serves:
-- `/api/*` REST API
-- `/uploads/*` uploaded media
-- `/robots.txt` and `/sitemap.xml` (generated from the database)
-- the built React SPA from `client/dist` with SPA fallback (e.g. `/goals/...`, `/admin/...`)
-
-Make sure `client/dist` exists at runtime (it is created by `npm run build`). The server checks for `client/dist/index.html` at boot.
-
-### Process management
-
-- Use Hostinger's Node.js app manager (or PM2/systemd on a VPS) with auto-restart on failure.
-- Health check endpoint for uptime monitors: `GET https://sdg.acu.edu.ng/api/health` → `{ "data": { "status": "ok", "database": "connected" } }`.
+Edge settings if Cloudflare is in front (scope to `sdg.acu.edu.ng`):
+- **SSL/TLS:** Full (strict) — the origin already speaks HTTPS.
+- **Always Use HTTPS:** On.
+- **Cache rules:** cache only static assets (`/assets/*`, `/media/*`). **Bypass cache** for `/api/*`, `/admin/*`, `/uploads/*` and HTML.
+- **WAF:** add a rate-limiting rule for `POST /api/auth/login` as an extra layer in front of the app's own limiter (the app already rate-limits per IP, locks accounts after 5 failed attempts, and trusts one proxy hop via `trust proxy`).
+- Do not enable "Under Attack" mode unless needed.
 
 ---
 
-## 5. Persistent uploads
-
-Uploaded images/PDFs are written to the directory configured by `UPLOAD_DIR` (default `server/storage/uploads`) and recorded in PostgreSQL with URLs `/uploads/<filename>`.
-
-- Ensure the directory is writable by the Node process.
-- Prefer an absolute path outside the release directory (e.g. `/home/<user>/acu-sdg-storage/uploads`) so deployments/updates do not delete user uploads.
-- Include this directory in backups.
-
----
-
-## 6. Backups & recovery
-
-**Backup (schedule daily via Hostinger cron):**
+## 5. Verify after deploy
 
 ```bash
-pg_dump "$DATABASE_URL" --format=custom --file="/home/<user>/backups/acu_sdg_$(date +%F_%H%M).dump"
-tar -czf "/home/<user>/backups/uploads_$(date +%F_%H%M).tar.gz" -C "/home/<user>/acu-sdg-storage" uploads
-```
-
-- Retain at least 14 daily backups; store a copy off-server (e.g. encrypted cloud storage) for disaster recovery.
-- Optionally upload to object storage; encrypt if it contains contact/newsletter data.
-
-**Restore:**
-
-```bash
-# 1. Stop the application (Hostinger Node.js app / PM2)
-# 2. Restore database
-pg_restore --clean --if-exists --no-owner --dbname "$DATABASE_URL" /home/<user>/backups/acu_sdg_YYYY-MM-DD_HHMM.dump
-
-# 3. Restore uploads
-tar -xzf /home/<user>/backups/uploads_YYYY-MM-DD_HHMM.tar.gz -C "/home/<user>/acu-sdg-storage"
-
-# 4. Start the application and verify:
 curl -fsS https://sdg.acu.edu.ng/api/health
+# → {"data":{"status":"ok","database":"connected"}}
 ```
-
-- Test a restore into a staging database at least quarterly and after schema changes.
-- Keep `.env`/secrets in a secure password manager so a fresh deployment can be rebuilt from code + database dump + uploads.
-
----
-
-## 7. Updates workflow
-
-```bash
-git pull
-npm ci --include=dev
-npx prisma migrate deploy --schema server/prisma/schema.prisma
-npm run build
-# restart the Node application
-```
-
-Check `/api/health`, the homepage, `/admin` login and `/sitemap.xml` after each deploy.
-
----
-
-## 8. Post-deploy checklist
 
 - [ ] `https://sdg.acu.edu.ng/` loads over HTTPS; HTTP redirects to HTTPS.
 - [ ] `https://sdg.acu.edu.ng/api/health` returns `status: ok`, `database: connected`.
-- [ ] `https://sdg.acu.edu.ng/robots.txt` and `/sitemap.xml` return 200 and reference the production URL.
-- [ ] Run `npm run db:seed -w server` once (if fresh DB) and confirm the 17 goals display.
-- [ ] Sign in at `/admin` with the super administrator; **change all demo passwords**, create real staff accounts, delete unused demo accounts.
-- [ ] Enable and verify TOTP MFA for all administrator accounts.
-- [ ] Update **Site settings**: General, Homepage, Contact (verified official address/email/phone/map), SEO, Analytics (if used).
-- [ ] Review every “Sample content” item; replace with verified official ACU information and remove the `isDemo` flag once approved.
-- [ ] Confirm demonstration contact email/message seeded records (`Sample enquiry…`, sample subscribers) are removed.
-- [ ] Verify security headers (CSP, HSTS, X-Frame-Options, nosniff) via `curl -I`.
-- [ ] Configure Cloudflare WAF/rate rules and cache bypass for `/api` and `/admin`.
-- [ ] Configure database + uploads backups and confirm one successful restore drill.
-- [ ] (Optional) Configure an email provider for password-reset delivery (currently reset links are generated server-side; administrators can also reset passwords in the dashboard).
+- [ ] `/robots.txt` and `/sitemap.xml` return 200 and use the production URL.
+- [ ] The 17 SDGs and seeded content display (confirms migration + seed).
+- [ ] Sign in at `/admin`, change demo passwords, create real staff accounts, remove unused demo accounts.
+- [ ] Enable and verify TOTP MFA for administrators.
+- [ ] Update **Site settings** (General, Homepage, Contact, SEO, Analytics) and review all “Sample content” items (remove `isDemo` once verified).
+- [ ] Upload an image in Admin → Media and confirm it appears from `/uploads/…` (stored in MySQL).
+- [ ] Check security headers with `curl -I` (CSP, HSTS, X-Frame-Options, nosniff).
+
+---
+
+## 6. Hostinger hosting behavior and limits (know these)
+
+These are properties of Hostinger's Node.js Web Apps on shared/cloud plans (not VPS):
+
+- **On-demand process:** the app is stopped after a period without traffic and starts on the next request (a small cold-start delay on the first visitor after idle). Sessions are stored in MySQL, so users stay signed in.
+- **Request timeout 120 s**, one long-running Node process, **no inbound WebSockets** and no always-running background workers. This app uses none of those; nothing needs a cron job.
+- **No custom ports:** always listen on `process.env.PORT` (already the case).
+- **In-memory rate limiter** resets when the process restarts/sleeps — acceptable since the database-backed lockout, CSRF and sessions live in MySQL; Cloudflare/edge rate limiting is an optional extra layer.
+- **Database storage limit:** practical limit from your plan (tracks DB size). Uploaded media lives in MySQL (`MediaFile`), so watch the database size and keep upload fields capped (`MAX_IMAGE_MB`, `MAX_PDF_MB`). Hostinger shows a warning when a database nears its limit.
+- **Build limit:** dependency install and build each have a 15-minute cap; keep the build lean (it now runs `prisma generate`, server `tsc` and client Vite build).
+
+---
+
+## 7. Backups & recovery
+
+Uploaded files live in MySQL, so a database dump is a complete backup of content + media + users.
+
+- Hostinger takes automatic backups — verify their frequency in hPanel → **Backups**.
+- Export a dump regularly via **hPanel → Databases → phpMyAdmin → Export** (Quick, SQL), and keep copies off-server (encrypted storage).
+- Import a dump via **phpMyAdmin → Import** (or `mysql -u USER -p DATABASE < dump.sql` over SSH) to restore.
+- Keep production secrets (`DATABASE_URL`, `SESSION_SECRET`, seed passwords) in a password manager so a fresh deployment can be rebuilt from code + dump.
+
+---
+
+## 8. Updates workflow
+
+- Push to `main` on GitHub → Hostinger rebuilds and redeploys automatically (watch **Deployments** in hPanel; roll back to an earlier deployment if a build breaks).
+- When the Prisma schema changes:
+  1. Locally create the migration (`npm run db:migrate -w server`, against a MySQL dev database) and commit it.
+  2. After the push, apply it to Hostinger following **section 3 step 3** (`npm run db:deploy` with a temporary allowed IP, or via SSH).
+- Check `/api/health`, the homepage, `/admin` login and `/sitemap.xml` after each deploy.
 
 ---
 
@@ -217,9 +188,15 @@ Check `/api/health`, the homepage, `/admin` login and `/sitemap.xml` after each 
 
 | Symptom | Cause / fix |
 | --- | --- |
-| `DATABASE_URL` connection refused | Check Hostinger PostgreSQL host/port, database/user, and that the app server allows outbound connections. Prisma requires `?schema=public` for Postgres. |
-| Login appears to succeed but session is lost | Cookies are `Secure` in production — ensure HTTPS is active and Cloudflare SSL is Full (strict), not Flexible. |
-| SPA routes show JSON 404 | `client/dist` was not built/available at boot — run `npm run build` and restart. |
-| Uploads fail with 413 | File exceeds configured `MAX_IMAGE_MB` / `MAX_PDF_MB`; also check Cloudflare request body limits. |
-| Password reset email not received | No SMTP provider is configured in this codebase; wire an email provider in `forgotPassword` (see README) or reset passwords from Admin → Users. |
+| `Access denied for user '…'@'::1'` / connection refused | `DATABASE_URL` uses `localhost`; change the host to `127.0.0.1` (Node resolves `localhost` to IPv6). |
+| Build fails at `prisma generate` | Check the build log in **Deployments**. The build script must be `build` (root `package.json`) and Node 20/22 selected; `prisma generate` runs inside the server workspace build. |
+| App boots, then crashes: "Invalid environment configuration" | Missing required env var — check `DATABASE_URL`, `SESSION_SECRET` (min 16 chars), `NODE_ENV`, `PUBLIC_URL`, `CLIENT_ORIGIN` in hPanel. |
+| App doesn't start / port error | A `PORT` env var was set in hPanel; remove it so Hostinger's assigned `process.env.PORT` is used. |
+| `/api` works but pages 404 | Entry file must be `server/dist/index.js` and the build must have produced `client/dist/index.html`; redeploy with the settings from section 2. |
+| Login succeeds but session is lost | HTTPS not active, or Cloudflare SSL is "Flexible" — use Full (strict) with a valid certificate on Hostinger. Cookies are `Secure` in production. |
+| Uploads fail with 413 | File exceeds `MAX_IMAGE_MB` / `MAX_PDF_MB`; also check any Cloudflare/proxy body limit. |
+| Search results don't match case | Verify the tables use a case-insensitive collation — the provided migration creates them as `utf8mb4_unicode_ci`. |
+| `prisma migrate deploy` can't connect from your computer | Add your IP under **Databases → External connections → Allow IP** and use the remote hostname + port 3306 shown there. |
+| First request after idle is slow | Expected: Hostinger starts the Node process on demand after inactivity. |
+| Password reset email not received | No SMTP provider is configured in this codebase; wire one in `forgotPassword` (see README) or reset passwords from Admin → Users. |
 | Google Fonts blocked | CSP allows `fonts.googleapis.com` / `fonts.gstatic.com`; if you change fonts, update the CSP in `server/src/app.ts`. |

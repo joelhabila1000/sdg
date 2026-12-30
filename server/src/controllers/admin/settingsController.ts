@@ -48,15 +48,14 @@ export async function listActivityLogs(req: Request, res: Response): Promise<voi
   const entity = qs(query.entity);
   if (entity) where.entity = entity;
   const action = qs(query.action);
-  if (action) where.action = { contains: action, mode: "insensitive" };
+  if (action) where.action = { contains: action };
   const userId = qs(query.userId);
   if (userId) where.userId = userId;
   const search = qs(query.search);
   if (search) {
-    const mode = "insensitive" as const;
     where.OR = [
-      { actorEmail: { contains: search, mode } },
-      { action: { contains: search, mode } },
+      { actorEmail: { contains: search } },
+      { action: { contains: search } },
     ];
   }
 

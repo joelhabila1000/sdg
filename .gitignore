@@ -10,7 +10,7 @@ node_modules/
 dist/
 build/
 
-# Local dev database (embedded PostgreSQL)
+# Old embedded PostgreSQL dev database (unused after the MySQL switch)
 server/.pgdata/
 server/.pgdata-port
 
