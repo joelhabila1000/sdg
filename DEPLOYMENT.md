@@ -39,7 +39,7 @@ The included migration creates every table with `utf8mb4_unicode_ci`, which is w
 | Package manager | **npm** |
 | Build script | **`build`** (runs `prisma generate && tsc` for the server, then the Vite build for the client) |
 | Output directory | *(leave blank — Express deploys the whole root directory)* |
-| Entry file | **`server/dist/index.js`** |
+| Entry file | **`server.js`** (root shim that loads `server/dist/index.js` after the build; `server/dist/index.js` also works when Root directory is `/`) |
 
 4. Add the environment variables in the same screen (or afterwards under **Deployments → Environment variables**):
 
@@ -190,9 +190,10 @@ Uploaded files live in MySQL, so a database dump is a complete backup of content
 | --- | --- |
 | `Access denied for user '…'@'::1'` / connection refused | `DATABASE_URL` uses `localhost`; change the host to `127.0.0.1` (Node resolves `localhost` to IPv6). |
 | Build fails at `prisma generate` | Check the build log in **Deployments**. The build script must be `build` (root `package.json`) and Node 20/22 selected; `prisma generate` runs inside the server workspace build. |
+| Deploy fails: "Entry file not found" | Hostinger resolves the entry file **relative to the Root directory**, and auto-detects `server` as the monorepo root because it has its own `package.json`. Keep Root directory at `/` (so the root `build` script builds both server and client) and set Entry file to **`server.js`** — the root shim that loads the compiled `server/dist/index.js`. If Root is `server`, the entry must be `dist/index.js` instead, but then only the server builds and `client/dist` is missing. Also confirm the build log produced `server/dist/index.js`; a failed build (e.g. `tsc`/`vite` missing because devDependencies were omitted) leaves the file absent. |
 | App boots, then crashes: "Invalid environment configuration" | Missing required env var — check `DATABASE_URL`, `SESSION_SECRET` (min 16 chars), `NODE_ENV`, `PUBLIC_URL`, `CLIENT_ORIGIN` in hPanel. |
 | App doesn't start / port error | A `PORT` env var was set in hPanel; remove it so Hostinger's assigned `process.env.PORT` is used. |
-| `/api` works but pages 404 | Entry file must be `server/dist/index.js` and the build must have produced `client/dist/index.html`; redeploy with the settings from section 2. |
+| `/api` works but pages 404 | Entry file must be `server.js` (or `server/dist/index.js` with Root `/`) and the build must have produced `client/dist/index.html`; redeploy with the settings from section 2. |
 | Login succeeds but session is lost | HTTPS not active, or Cloudflare SSL is "Flexible" — use Full (strict) with a valid certificate on Hostinger. Cookies are `Secure` in production. |
 | Uploads fail with 413 | File exceeds `MAX_IMAGE_MB` / `MAX_PDF_MB`; also check any Cloudflare/proxy body limit. |
 | Search results don't match case | Verify the tables use a case-insensitive collation — the provided migration creates them as `utf8mb4_unicode_ci`. |
